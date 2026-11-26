@@ -22,3 +22,7 @@ lila_src/lila_engine/runtime/*.so
 lila_src/lila_engine/runtime/runner*
 lila_src/lila_engine/runtime/bench_*
 lila_src/lila_engine/game.wav
+
+# local-only
+.env
+upload/
