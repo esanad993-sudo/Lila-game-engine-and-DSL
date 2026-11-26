@@ -250,6 +250,11 @@ pub fn main(init: std.process.Init) !void {
     // outside c.mem, so the state-hash chain cannot pin it; this dump is
     // the byte-exact handle the --render tier differential compares.
     var dump_drawq_path: ?[]const u8 = null;
+    // v85: --ppm FILE — the LAST frame through the PRESENT tail (the
+    // analytic coverage AA, the penumbra shadows, the glow-as-light
+    // fill, the filmic ACES + Bayer dither): the game's own drawq plane
+    // -> the bridge's tiles -> present.frame -> P6. THE SCREENSHOT.
+    var ppm_path: ?[]const u8 = null;
     var i: usize = 1;
     while (i < args.len) : (i += 1) {
         if (std.mem.eql(u8, args[i], "--frames") and i + 1 < args.len) {
@@ -297,6 +302,9 @@ pub fn main(init: std.process.Init) !void {
         } else if (std.mem.eql(u8, args[i], "--dump-drawq") and i + 1 < args.len) {
             i += 1;
             dump_drawq_path = args[i];
+        } else if (std.mem.eql(u8, args[i], "--ppm") and i + 1 < args.len) {
+            i += 1;
+            ppm_path = args[i];
         } else if (std.mem.eql(u8, args[i], "--profile")) {
             profile = true;
         } else if (std.mem.eql(u8, args[i], "--zbuffer")) {
@@ -1152,6 +1160,75 @@ pub fn main(init: std.process.Init) !void {
         }
         try dir.writeFile(io, .{ .sub_path = dp, .data = dbuf[0..dn] });
         std.debug.print("drawq plane: {d} slots, {d} rows, overflow slot {d} -> {s} ({d}B)\n", .{ n_slots, total, drawq_plane.overflowSlot(), dp, dn });
+    }
+
+    // v85: --ppm FILE — the LAST frame presented (THE SCREENSHOT). The
+    // game's own drawq plane staged the bridge's table + frame at the
+    // end of the run (engine.zig's update tail); here we render every
+    // tile through the same ABI the hosts use, then present. Nothing
+    // new is computed — the oracle bytes in, the filmic tail out.
+    if (ppm_path) |pp| {
+        const mb = @import("lila_mosaic.zig");
+        const present = @import("present.zig");
+        const q = @import("mosaic.zig");
+        const gw = c.game_w;
+        const gh = c.game_h;
+        if (gw > 0 and gh > 0 and mb.coldPtr() != null and mb.prepPtr() != null) {
+            const ntx = blk: {
+                var tx: u32 = 0;
+                var ty: u32 = 0;
+                mb.tiles(&tx, &ty);
+                break :blk tx;
+            };
+            const nty = blk: {
+                var tx: u32 = 0;
+                var ty: u32 = 0;
+                mb.tiles(&tx, &ty);
+                break :blk ty;
+            };
+            const cold = mb.coldPtr().?[0..mb.count()];
+            const prep = mb.prepPtr().?[0..mb.count()];
+            const hits = arena.alloc(q.Hit, gw * gh) catch |e| return e;
+            @memset(hits, .{});
+            var ty: u32 = 0;
+            while (ty < nty) : (ty += 1) {
+                var tx: u32 = 0;
+                while (tx < ntx) : (tx += 1) {
+                    var tile: [1024]q.Hit = undefined;
+                    const rows = mb.renderTile(tx, ty, &tile, 1024, null);
+                    if (rows > 0) {
+                        const px0 = tx * 32;
+                        const py0 = ty * 32;
+                        const npx = @min(32, gw - px0);
+                        const npy = @min(32, gh - py0);
+                        var r: u32 = 0;
+                        while (r < npy) : (r += 1) {
+                            var cc: u32 = 0;
+                            while (cc < npx) : (cc += 1) {
+                                // the bridge renders PACKED: row*npx + col
+                                hits[(py0 + r) * gw + (px0 + cc)] = tile[r * npx + cc];
+                            }
+                        }
+                    }
+                }
+            }
+            const rgba = arena.alloc(u8, gw * gh * 4) catch |e| return e;
+            const cam = q.Camera{ .w = gw, .h = gh, .ut = 1.0, .vt = @as(f32, @floatFromInt(gh)) / @as(f32, @floatFromInt(gw)) };
+            const st = present.defaults();
+            present.frame(hits, cold, prep, &cam, &st, rgba);
+            const rgb = arena.alloc(u8, gw * gh * 3) catch |e| return e;
+            for (0..gw * gh) |px| {
+                rgb[px * 3 + 0] = rgba[px * 4 + 0];
+                rgb[px * 3 + 1] = rgba[px * 4 + 1];
+                rgb[px * 3 + 2] = rgba[px * 4 + 2];
+            }
+            const ppm_hdr = std.fmt.allocPrint(arena, "P6\n{d} {d}\n255\n", .{ gw, gh }) catch |e| return e;
+            const whole = std.mem.concat(arena, u8, &.{ ppm_hdr, rgb }) catch |e| return e;
+            try dir.writeFile(io, .{ .sub_path = pp, .data = whole });
+            std.debug.print("presented {d}x{d} frame -> {s} ({d}B, the v85 tail)\n", .{ gw, gh, pp, whole.len });
+        } else {
+            std.debug.print("--ppm: no analytic plane in this cart (nothing presented)\n", .{});
+        }
     }
 
     // WAV out

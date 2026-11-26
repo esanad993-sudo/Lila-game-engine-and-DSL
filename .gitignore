@@ -26,3 +26,5 @@ lila_src/lila_engine/game.wav
 # local-only
 .env
 upload/
+lila_src/lila_engine/runtime/liblila_c.a
+lila_src/lila_engine/runtime/hero640*.ppm

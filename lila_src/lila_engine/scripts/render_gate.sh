@@ -120,6 +120,14 @@ cp "$OUT/prims/generated_renderer.zig" "$RUNTIME/src/render_gen_prims_fixture.zi
 cp "$OUT/w3/generated_renderer.zig" "$RUNTIME/src/render_gen_w3_fixture.zig"
 ( cd "$RUNTIME" && "$ZIG" test src/test_render_gen.zig -lc )
 
+echo "== 4a/5 v85 PRESENT: the display tail's own gate (test_present.zig) =="
+# the deterministic presentation layer: analytic coverage AA, the 1D
+# penumbra law, the glow-as-light fill, the ACES+ Bayer filmic tail —
+# G-P1..G-P9 (see docs/OPT_RENDER.md section 15). (zig test reports on
+# stderr; route it into the pipe or pipefail starves the grep.)
+( cd "$RUNTIME" && "$ZIG" test src/test_present.zig 2>&1 ) | grep -E "G-P|All .* tests passed" | sed 's/^/  /'
+
+
 echo "== 4b/5 wave-3 style-node loudness (the parser's named refusals) =="
 for bad in 'light: cel 0.5 0.3;' 'light: cel 0.5 0.6 0.7 0.8 0.9 0.91 0.92 0.93 0.94;' 'fog: 0x8090A8 6.0 6.0;' 'fog: 0x8090A8 6.0 5.0;' 'fog: 0x8090A8 -1.0 5.0;' 'quantize: 1;' 'quantize: 257;' 'bogus: 1;' ; do
   cat > "$OUT/bad_style.lila" <<EOF

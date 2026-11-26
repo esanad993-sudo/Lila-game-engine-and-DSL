@@ -3,6 +3,60 @@
 # Changelog
 
 
+## What's new in v85 — PRESENT: the deterministic display tail (analytic coverage AA, closed-form soft shadows, glow-as-light, the filmic ACES + Bayer tail — and the `--ppm` screenshot)
+
+**THE MODULE (runtime/src/present.zig):** the analytic pass ends at a
+`Hit[]` plane; the pixels were the host's problem — and the reference
+presentation was a floor-lambert + clamp (jaggies, posterized glow
+rings, clipped cores, crushed blacks). v85 makes the display tail a
+first-class module with the engine's own laws (closed-form,
+allocation-free, strict-float, byte-deterministic):
+
+* **Analytic coverage AA** — the pixel ray's distance to the quadric,
+  linearized at the closest approach, is EDGE-EXACT for smooth kinds
+  (a sphere degenerates to `r - ip` at the rim); boxes use the grazing
+  half-chord; capped kinds are gated axially (side OR one cap rim — the
+  ungated min was the "black pillars" bug, G-P9). The ramp runs on BOTH
+  sides of the silhouette (miss pixels borrow the neighbor's id). No
+  multisample, no blur: the anti-aliasing is SOLVED, not sampled.
+* **Soft shadows** — the 1D penumbra law (occluder disc vs light disc,
+  `occ = clamp((a + b - g)/(2a))`), evaluated at the closest SKELETON
+  point for elongated kinds, visibilities folded in id order. ~10 flops
+  + one sqrt per occluder per lit pixel.
+* **Glow-as-light** — glow prims contribute a local diffuse fill
+  (inverse-square-softened): glows stop being backdrops and start
+  motivating lighting. The rim KISSES with the fill's tint.
+* **Hemi + Lambert + Blinn-2^k + rim** — Blinn at exponent 2^k (k
+  squarings: closed-form pow), token-driven gloss (the cold row's
+  shading payload: glossy orbs, matte masonry).
+* **The filmic tail** — the Narkowicz ACES fit + the 4x4 Bayer dither
+  before the 8-bit quantize. Cores roll to white; banding dies.
+* **Linear depth fog** on the solid leg.
+
+**THE GATE (runtime/src/test_present.zig, render_gate.sh leg 4a):**
+G-P1..G-P9 — the ramp crosses 50% at the analytic edge and matches 4x
+supersampling; determinism; the squared-gradient AA metric; the
+tonemap/dither laws; the shading vs an independent f64 twin within 1
+LSB; the penumbra; the warm-tinted fill; the axial-gate regression.
+The bench pins the penumbra footprint (the law must visibly fire).
+
+**THE SCREENSHOT (`runner --ppm FILE`):** any cart's last frame — its
+own drawq plane -> the bridge's tiles (the hosts' ABI) ->
+`present.frame` -> P6. The engine can finally SHOW you its frames.
+
+**THE REFERENCE LOOK (bench hero640.ppm, the presentScene cart):** a
+night corridor — ground, colonnade, three orbs in their glows, crates,
+a far beacon — iterated against a vision model to "YES, a shipped
+stylized indie title frame" (8.5/10 mood, 8/10 shadows, 9/10 AA). The
+look's lessons are now style literals: a -z key (a +z key leaves the
+visible hemisphere ambient-only), the rim sign `-(n.vd)`, a halo is
+not a lamp.
+
+**Also in v85:** the zig toolchain re-extraction (the std/ root files
+were missing — `zig test` was dead), the bench_mosaic_analytic API-drift
+fix (binPrim's cam_pos arg), and the id-map debug that found the
+axial-gate bug. All previous gates re-run green after the changes.
+
 ## What's new in v84 — THE FRONTEND LAYER: many host languages, one LilaFrontIr, one compiler (TypeScript + C# adapters, the 4 Universal Mapping Laws, host-line diagnostics, --emit-lila, and the render synthesis reading a .ts's world)
 
 **THE ARCHITECTURE (docs/FRONTENDS.md):** instead of a per-language

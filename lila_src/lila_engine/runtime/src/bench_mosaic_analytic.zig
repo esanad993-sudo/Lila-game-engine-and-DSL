@@ -33,6 +33,7 @@
 
 const std = @import("std");
 const q = @import("mosaic.zig");
+const present = @import("present.zig");
 
 var prng: u32 = 0x12345678;
 fn rnd() f32 {
@@ -199,6 +200,62 @@ fn heroScene() Scene {
     sc.specs[i] = .{ .cx = 0, .cy = 0, .cz = 7.0, .kind = .glow, .a = 1.2, .c = 2.4, .rgba = 0x5070E0B0 };
     i += 1;
     sc.specs[i] = .{ .cx = 1.8, .cy = 1.0, .cz = 12.0, .kind = .glow, .a = 0.9, .c = 1.8, .rgba = 0xE07050A0 };
+    i += 1;
+    sc.n = i;
+    sc.build();
+    return sc;
+}
+
+/// v85 PRESENT's art-directed cart — the quality-proof scene the PPM
+/// eyeball renders. A readable corridor: a ground disc that CATCHES the
+/// penumbrae, vertical columns (the capsule/cylinder axis rotated 90
+/// about X so local z runs along world y), floating orbs with drop
+/// shadows, crates, one warm sun glow + one faint cool fill — every
+/// element placed to exercise a presentation feature. All literals: the
+/// scene is itself deterministic.
+fn presentScene() Scene {
+    var sc = Scene{};
+    var i: usize = 0;
+    // the ground: a 14-radius disc at y = -2.2 (local z -> world y via
+    // the 90-degree X quarter-turn; the disc plane is double-sided in
+    // the trace, so the side facing the camera shades)
+    sc.specs[i] = .{ .cx = 0, .cy = -2.2, .cz = 14.0, .kind = .disc, .a = 14.0, .b = 14.0, .z0 = 0, .qx = 0.7071, .qy = 0, .qz = 0, .qw = 0.7071, .token = 9, .rgba = 0x2E2B26FF };
+    i += 1;
+    // the colonnade: 8 vertical pillars (left cylinders, right
+    // capsules), floor to above center line
+    var k: u32 = 0;
+    while (k < 4) : (k += 1) {
+        const z: f32 = 4.5 + 2.7 * @as(f32, @floatFromInt(k));
+        sc.specs[i] = .{ .cx = -1.9, .cy = -0.7, .cz = z, .kind = .cylinder, .a = 0.30, .b = 0.30, .z0 = -1.5, .z1 = 1.5, .qx = 0.7071, .qy = 0, .qz = 0, .qw = 0.7071, .token = 1, .rgba = 0x8FA8BCFF };
+        i += 1;
+        sc.specs[i] = .{ .cx = 1.9, .cy = -0.7, .cz = z, .kind = .capsule, .a = 0.30, .b = 0.30, .z0 = -1.5, .z1 = 1.5, .qx = 0.7071, .qy = 0, .qz = 0, .qw = 0.7071, .token = 1, .rgba = 0x9FB4C8FF };
+        i += 1;
+    }
+    // three floating orbs (hero pickups) — drop shadows on the floor;
+    // the teal orb LIVES inside the cool glow, the gold inside the warm
+    sc.specs[i] = .{ .cx = -1.70, .cy = 0.20, .cz = 7.8, .kind = .ellipsoid, .a = 0.55, .b = 0.55, .c = 0.55, .token = 2, .rgba = 0x64C8C8FF };
+    i += 1;
+    sc.specs[i] = .{ .cx = -1.05, .cy = 1.15, .cz = 11.0, .kind = .ellipsoid, .a = 0.80, .b = 0.80, .c = 0.80, .token = 2, .rgba = 0xE0B050FF };
+    i += 1;
+    sc.specs[i] = .{ .cx = 0.95, .cy = -0.35, .cz = 15.5, .kind = .ellipsoid, .a = 0.50, .b = 0.50, .c = 0.50, .token = 2, .rgba = 0xE07860FF };
+    i += 1;
+    // two crates, one rotated a third of a turn about Y
+    sc.specs[i] = .{ .cx = -1.15, .cy = -1.60, .cz = 7.0, .kind = .box, .a = 0.70, .b = 0.70, .c = 0.70, .qx = 0, .qy = 0.28, .qz = 0, .qw = 0.96, .token = 4, .rgba = 0xB08A50FF };
+    i += 1;
+    sc.specs[i] = .{ .cx = 1.10, .cy = -1.70, .cz = 9.5, .kind = .box, .a = 0.50, .b = 0.50, .c = 0.50, .token = 4, .rgba = 0xC09A5AFF };
+    i += 1;
+    // one tall capsule beacon down-corridor (the vanishing marker)
+    sc.specs[i] = .{ .cx = 0, .cy = -0.2, .cz = 24.0, .kind = .capsule, .a = 0.22, .b = 0.22, .z0 = -2.0, .z1 = 2.0, .qx = 0.7071, .qy = 0, .qz = 0, .qw = 0.7071, .token = 1, .rgba = 0xB8C8D8FF };
+    i += 1;
+    // the glows: co-located with their orbs (a halo EMANATES from its
+    // source — the v85 "background lightbox" lesson); warm sun-kiss on
+    // the gold orb, cool corridor-mouth glow housing the teal orb, and
+    // a small coral pickup-glow on the pink orb
+    sc.specs[i] = .{ .cx = -1.05, .cy = 1.15, .cz = 11.0, .kind = .glow, .a = 0.9, .c = 1.9, .rgba = 0xFFB06066 };
+    i += 1;
+    sc.specs[i] = .{ .cx = -1.70, .cy = 0.20, .cz = 7.8, .kind = .glow, .a = 1.1, .c = 2.3, .rgba = 0x4090D088 };
+    i += 1;
+    sc.specs[i] = .{ .cx = 0.95, .cy = -0.35, .cz = 15.5, .kind = .glow, .a = 0.8, .c = 1.8, .rgba = 0xE0786066 };
     i += 1;
     sc.n = i;
     sc.build();
@@ -411,12 +468,12 @@ fn renderFrameIdOrder(
     bins.beginFrame();
     var id: u32 = 0;
     while (id < sc.n) : (id += 1) {
-        if (q.binPrim(&tab, id, cam, ntx, nty)) |r| bins.countMark(&r, ntx);
+        if (q.binPrim(&tab, id, cam, .{ 0, 0, 0 }, ntx, nty)) |r| bins.countMark(&r, ntx);
     }
     bins.build() catch @panic("bench: OutOfMarks");
     id = 0;
     while (id < sc.n) : (id += 1) {
-        if (q.binPrim(&tab, id, cam, ntx, nty)) |r| bins.fillMark(@intCast(id), &r, ntx);
+        if (q.binPrim(&tab, id, cam, .{ 0, 0, 0 }, ntx, nty)) |r| bins.fillMark(@intCast(id), &r, ntx);
     }
     @memset(fr.out, .{});
     var ty: u32 = 0;
@@ -464,11 +521,11 @@ fn renderFrameSphereBound(
     bins.beginFrame();
     id = 0;
     while (id < sc.n) : (id += 1) {
-        if (q.binPrimSphere(&tab, id, cam, ntx, nty)) |r| bins.countMark(&r, ntx);
+        if (q.binPrimSphere(&tab, id, cam, .{ 0, 0, 0 }, ntx, nty)) |r| bins.countMark(&r, ntx);
     }
     bins.build() catch @panic("bench: OutOfMarks");
     for (order[0..sc.n]) |oid| {
-        if (q.binPrimSphere(&tab, oid, cam, ntx, nty)) |r| bins.fillMark(oid, &r, ntx);
+        if (q.binPrimSphere(&tab, oid, cam, .{ 0, 0, 0 }, ntx, nty)) |r| bins.fillMark(oid, &r, ntx);
     }
     @memset(fr.out, .{});
     var ty: u32 = 0;
@@ -611,38 +668,50 @@ pub fn main(init: std.process.Init) !void {
         const glow_px = fr.out[(360 / 2) * 640 + 320];
         std.debug.print("  center glow ga={d:.4} (expect > 0.5)\n", .{glow_px.ga});
         if (glow_px.ga < 0.5) return error.ProbeFailed;
-        var fbuf = try alloc.alloc(u8, 640 * 360 * 3);
+
+        // v85: the PRESENT cart — the art-directed corridor through the
+        // full presentation tail (AA + shadows + filmic + dither), plus
+        // the diagnostic twins (shadows off) for the AA/shadow metrics
+        var ps = presentScene();
+        var pfr = try allocFrame(alloc, &cam, ps.n);
+        renderFrame(alloc, &ps, &cam, &pfr, null);
+        const fbuf = try alloc.alloc(u8, 640 * 360 * 4);
         defer alloc.free(fbuf);
-        const light = [3]f32{ 0.42, 0.72, 0.55 };
-        for (fr.out, 0..) |h, i| {
-            var r: f32 = 0.04;
-            var g: f32 = 0.05;
-            var b: f32 = 0.08;
-            if (h.id != q.NO_HIT) {
-                const cl = &hero.cold[h.id];
-                const cr = @as(f32, @floatFromInt((cl.rgba >> 24) & 0xFF)) / 255.0;
-                const cg = @as(f32, @floatFromInt((cl.rgba >> 16) & 0xFF)) / 255.0;
-                const cb = @as(f32, @floatFromInt((cl.rgba >> 8) & 0xFF)) / 255.0;
-                const lam = 0.25 + 0.75 * @max(@as(f32, 0.0), h.nx * light[0] + h.ny * light[1] + h.nz * light[2]);
-                r = cr * lam;
-                g = cg * lam;
-                b = cb * lam;
+        const fbuf_ns = try alloc.alloc(u8, 640 * 360 * 4);
+        defer alloc.free(fbuf_ns);
+        var st = present.defaults(); // the reference look: the style IS the source of truth
+        present.frame(pfr.out, ps.cold[0..ps.n], ps.prep[0..ps.n], &cam, &st, fbuf);
+        var st_ns = st;
+        st_ns.shadows = false;
+        present.frame(pfr.out, ps.cold[0..ps.n], ps.prep[0..ps.n], &cam, &st_ns, fbuf_ns);
+        // the shadow footprint: pixels the penumbra law actually darkened
+        var shadowed: u32 = 0;
+        var shadow_delta: f64 = 0;
+        for (fbuf, fbuf_ns, 0..) |a, b, i| {
+            if (i % 4 == 3) continue;
+            const d: i32 = @as(i32, a) - @as(i32, b);
+            if (d != 0) {
+                shadowed += 1;
+                shadow_delta += @abs(@as(f64, @floatFromInt(d)));
             }
-            r += h.gr;
-            g += h.gg;
-            b += h.gb;
-            fbuf[i * 3 + 0] = @intFromFloat(@min(1.0, r) * 255.0);
-            fbuf[i * 3 + 1] = @intFromFloat(@min(1.0, g) * 255.0);
-            fbuf[i * 3 + 2] = @intFromFloat(@min(1.0, b) * 255.0);
         }
+        std.debug.print("  penumbra footprint: {d} pixels darkened, mean depth {d:.1}/255\n", .{ shadowed, if (shadowed > 0) shadow_delta / @as(f64, @floatFromInt(shadowed)) else 0 });
+        if (shadowed < 1000) return error.ShadowProbeFailed; // the law must visibly fire
         const ppm = try std.fmt.allocPrint(alloc, "P6\n{d} {d}\n255\n", .{ 640, 360 });
         defer alloc.free(ppm);
-        const whole = try std.mem.concat(alloc, u8, &.{ ppm, fbuf });
-        defer alloc.free(whole);
         var dir = try std.Io.Dir.cwd().openDir(io, ".", .{});
         defer dir.close(io);
+        var fbuf3 = try alloc.alloc(u8, 640 * 360 * 3);
+        defer alloc.free(fbuf3);
+        for (0..640 * 360) |i| {
+            fbuf3[i * 3 + 0] = fbuf[i * 4 + 0];
+            fbuf3[i * 3 + 1] = fbuf[i * 4 + 1];
+            fbuf3[i * 3 + 2] = fbuf[i * 4 + 2];
+        }
+        const whole = try std.mem.concat(alloc, u8, &.{ ppm, fbuf3 });
+        defer alloc.free(whole);
         try dir.writeFile(io, .{ .sub_path = "hero640.ppm", .data = whole });
-        std.debug.print("  wrote hero640.ppm (P6, 640x360)\n", .{});
+        std.debug.print("  wrote hero640.ppm (P6, 640x360, the v85 present cart)\n", .{});
     }
 
     std.debug.print("\nMOSAIC bench done.\n", .{});

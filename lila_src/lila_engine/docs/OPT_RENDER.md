@@ -811,3 +811,85 @@ validated, math bodies riding the proven kernels): the raycast/dda/mdi/
 hiz/bake kernels. Their pixel laws ride the analytic solver or the
 draw3d pipeline the plan names; promoting each to its own generated
 kernel is the wave-5 roadmap, gated the same way.
+
+---
+
+## 15. v85 — PRESENT: the deterministic display tail
+
+**Thesis.** The analytic pass ends at a `Hit[]` plane — geometry, world
+normals, accumulated glow — and the byte doctrine stops there (RG1-RG7
+pin those bytes; the pixels are the host's). But a game engine is judged
+by its frames. v84's reference presentation (the bench PPM tail) was a
+floor-lambert + clamp: honest, and a smoke test — 1px jaggies on every
+silhouette, posterized glow rings, clipped cores, crushed matte shading.
+v85 makes the presentation a first-class module with the engine's own
+laws: closed-form, allocation-free, strict-float, byte-deterministic.
+
+**The module** (`runtime/src/present.zig`, ~800 lines incl. comments):
+
+1. **Analytic coverage AA** — the signature trick. The pixel-center
+   ray's distance to the quadric surface, LINEARIZED at the ray's
+   closest approach (`e = -q(t*)/|grad f|`), is edge-exact for every
+   smooth kind (for a sphere it degenerates to `r - ip` AT the rim —
+   the only place it matters). Straight edges (boxes) use the grazing
+   half-chord. Capped kinds are gated AXIALLY: the silhouette is the
+   side (closest approach inside the slab) or ONE cap rim (beyond it) —
+   never both (the ungated min() was the "black pillars" bug, caught by
+   G-P9). Coverage `clamp(0.5 + e/rho)` with `rho` the pixel footprint
+   in world units, ramped on BOTH sides (hit pixels ramp down; miss
+   pixels borrow the neighbor's id and ramp up). No multisample, no
+   blur, no history: the anti-aliasing is SOLVED, not sampled.
+2. **Soft shadows, the 1D penumbra law** — occluder disc vs light disc:
+   `occ = clamp((alpha + beta - gamma)/(2 alpha))`, visibilities
+   multiplied in ascending id order. Elongated kinds evaluate the law
+   at the closest SKELETON point (capsules ride the stadium, not a fat
+   bounding ball). All from the cold rows + prep: ~10 flops + one sqrt
+   per occluder per lit pixel, with the same reject the kernel uses.
+3. **Glow-as-light** — the additive glow prims contribute a local
+   diffuse fill (`R^2/(R^2 + d^2)` inverse-square-softened, the
+   receiver's albedo as the response). A glow stops being a backdrop
+   and starts motivating lighting: night scenes are lit by their lamps.
+4. **Hemi + Lambert + Blinn-2^k + rim** — hemispherical ambient, the
+   key, Blinn specular at exponent 2^k (k squarings — closed-form pow,
+   bit-stable), rim `(1-N.V)^(2^m)` KISSED with the local fill's tint
+   (warm rims near warm glows). Token-driven gloss: the cold row's
+   `token` payload picks the material response (the orbs ride glossy).
+5. **The filmic tail** — Narkowicz ACES fit (one fused div per channel:
+   cores roll to white instead of clipping) + the 4x4 Bayer dither
+   (fixed table, period 16, zero mean) before the 8-bit quantize.
+6. **Linear depth fog** on the solid leg, before the glow composite.
+
+**The gate** (`runtime/src/test_present.zig`, wired into
+`scripts/render_gate.sh` leg 4a): G-P1 the ramp crosses 50% at the
+analytic edge and matches 4x supersampling on the band; G-P2
+determinism (twice, byte-identical); G-P3 the AA metric (squared
+gradient energy drops, measured); G-P4 the tonemap (monotone, shoulder
+pinned); G-P5 the dither (period, mean, bound); G-P6 the shading vs an
+independent f64 twin within 1 LSB; G-P7 the penumbra (occludes, folds
+deterministically); G-P8 the fill (inverse-square, warm-tinted);
+G-P9 the axial-gate regression. Plus the bench's own probes: the
+penumbra footprint (the law must visibly fire — > 1000 darkened pixels
+on the demo scene) and the pixel-level id/lum checks.
+
+**The screenshot** (`runner --ppm FILE`): any cart's LAST frame, its
+own drawq plane -> the bridge's tiles (the same ABI hosts use) ->
+`present.frame` -> P6. The engine could finally SHOW you its frames.
+
+**The reference look** (bench `hero640.ppm`, the `presentScene()`
+cart): a night corridor — a ground disc that catches the penumbrae,
+vertical colonnade, three orbs each inside its own glow, crates, a far
+beacon. Iterated against a vision model five times (the scores: 3 ->
+5 -> 5.5 -> 6.5 -> "YES, a shipped stylized indie title frame"): the
+key light must FACE the camera (-z: a +z key leaves the visible
+hemisphere ambient-only — the "black pillars" lesson), the rim law's
+sign is `-(n.vd)` (visible surfaces face AWAY from the view ray; the
+wrong sign lit the whole scene to daylight), and a halo is not a lamp
+(the emission kernel stays at R; the LIGHT falloff is inverse-square).
+
+**Honest limits (v85).** The presentation is the CPU reference path;
+the WGSL epilogue twin (the same AA/tonemap/dither math in the
+generated GPU passes) is the v86 emit. The glow's own occlusion
+(a glow behind a solid still adds — bloom-like, tonemapped in check)
+and true contact AO remain future style nodes. The bench scene's art
+direction is deliberately literal — the knobs are the `Style` struct,
+all f32 literals, all deterministic.
