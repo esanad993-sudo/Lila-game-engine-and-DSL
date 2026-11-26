@@ -1,0 +1,175 @@
+// runtime/src/test_v22_fixture.lila — the v22 DETERMINISTIC COLLECTIONS
+// fixture.
+//
+// Exercises every v22 feature in one deterministic game:
+//   NOISE (lattice value noise), MNEXT (dict iteration), QUEUES + STACKS,
+//   AFILL/ACOPY/ASHUFFLE (Array.Fill/Copy, Random.Shuffle),
+//   AFIND/ACOUNT (IndexOf / Count), collide ENTER/EXIT contact edges,
+//   and the raw u32 array element type.
+//
+// Regenerate the committed .libyte with:
+//   ../compiler/target/release/lilac build src/test_v22_fixture.lila \
+//       -o src/test_v22_fixture.libyte
+
+game { title: "V22 FIXTURE"  width: 256  height: 256  wrap: false }
+
+key { #fire }
+
+text { #lbl: "V22" }
+
+scene { #play: scene_noop }
+
+global {
+  // noise outputs (Q24.8)
+  g_n1: fixed = 0    g_n2: fixed = 0
+  // mnext iteration: count, key+val checksum, last key, last val
+  g_iters: u16 = 0  g_msum: u16 = 0  g_mk: u16 = 0  g_mv: u16 = 0
+  // queue: pops in FIFO order + length before/after + overflow behavior
+  g_q1: u16 = 0  g_q2: u16 = 0  g_q3: u16 = 0  g_q0: u16 = 0
+  g_qlen: u16 = 0  g_qempty: u16 = 0  g_qfull: u16 = 0
+  // stack: pops in LIFO order + peek + length
+  g_s1: u16 = 0  g_s2: u16 = 0  g_s3: u16 = 0  g_s0: u16 = 0
+  g_slen: u16 = 0  g_speek: u16 = 0
+  // afill / acopy / afind / acount
+  g_fill0: u16 = 0  g_fill5: u16 = 0  g_cpy: u16 = 0
+  g_find: s16 = 0  g_cnt: u16 = 0
+  // ashuffle: order checksum + permutation proofs (sum / sum of squares)
+  g_shuf: u16 = 0  g_shsum: u16 = 0  g_shss: u16 = 0
+  // u32 array elem type
+  g_raw: u16 = 0
+  // collide edges: enter/exit/stay counters + the enter partner's x
+  g_enter: u16 = 0  g_exit: u16 = 0  g_stay: u16 = 0  g_inb: u16 = 0
+  // the bullet driver (the test flips this between frames)
+  g_phase: u8 = 0
+
+  // v22 ARRAYS: raw u32 cells (the queue substrate) + work arrays
+  arr u32[16] raw
+  arr u16[8] buf
+  arr u16[8] dst
+  arr u16[4] four
+}
+
+// v22 DICT: iterated with mnext (the foreach analog)
+dict Tab (16)
+
+// v22 QUEUE + STACK: sugar decls (hidden arr u32[cap+2], ring counters
+// in cells 0/1, zero-init = empty — no schema, no init code)
+queue Events (4)
+stack Undo (8)
+
+// v22 ARRAYS: raw u32 cells (the queue substrate, also a general int
+// buffer) + the u16 work arrays for the array ops — declared in the
+// global block with every other game-wide array
+
+// the collide pair: a bullet orbiting a rock under test control
+entity Rock { x: fixed  y: fixed }
+entity Bullet { x: fixed  y: fixed }
+
+// v22 CONTACT EDGES: enter (2 params) + exit (1 param) share ONE merged
+// scan + the synthesized touch_Rock_12 counter field on Bullet; the plain
+// stay form keeps v21's every-touching-frame scan.
+collide Bullet vs Rock (12) enter { hit_in }
+collide Bullet vs Rock (12) exit { hit_out }
+collide Bullet vs Rock (12) { hit_stay }
+
+fn hit_in(b: Bullet, r: Rock) {
+  g_enter += 1;
+  g_inb = int(r.x);
+}
+
+fn hit_out(b: Bullet) {
+  g_exit += 1;
+}
+
+fn hit_stay(b: Bullet, r: Rock) {
+  g_stay += 1;
+}
+
+fn scene_noop() { }
+
+fn init() {
+  // ---- NOISE (deterministic lattice hashes, quintic fade) ----
+  g_n1 = noise1(2.5);
+  g_n2 = noise2(3.25, 7.5);
+
+  // ---- MNEXT: iterate the dict in slot order ----
+  mput(Tab, 3, 30);
+  mput(Tab, 5, 50);
+  mput(Tab, 9, 90);
+  let k = mnext(Tab, 0);
+  while (k != -1) {
+    g_iters += 1;
+    g_msum += k + mnextv();
+    g_mk = k;
+    g_mv = mnextv();
+    k = mnext(Tab, mnextc());
+  }
+
+  // ---- QUEUE: FIFO order, empty-pop convention, overflow drop ----
+  qpush(Events, 11);
+  qpush(Events, 22);
+  qpush(Events, 33);
+  g_qlen = qlen(Events);
+  g_q1 = qpop(Events);
+  g_q2 = qpop(Events);
+  g_q3 = qpop(Events);
+  g_q0 = qpop(Events);
+  g_qempty = qlen(Events);
+  // 6 pushes into 4 data slots: the last 2 drop (soft-land)
+  qpush(Events, 1); qpush(Events, 2); qpush(Events, 3); qpush(Events, 4);
+  qpush(Events, 5); qpush(Events, 6);
+  g_qfull = qlen(Events);
+
+  // ---- STACK: LIFO order + peek + empty-pop ----
+  spush(Undo, 7);
+  spush(Undo, 8);
+  spush(Undo, 9);
+  g_slen = slen(Undo);
+  g_speek = speek(Undo);
+  g_s1 = spop(Undo);
+  g_s2 = spop(Undo);
+  g_s3 = spop(Undo);
+  g_s0 = spop(Undo);
+
+  // ---- AFILL + ACOPY + AFIND + ACOUNT ----
+  afill(buf, 7);
+  g_fill0 = buf[0];
+  g_fill5 = buf[5];
+  buf[1] = 9;
+  buf[3] = 9;
+  acopy(dst, buf, 4);
+  g_cpy = dst[1];
+  g_find = afind(buf, 9);
+  g_cnt = acount(buf, 9);
+
+  // ---- ASHUFFLE: Fisher-Yates over 1..4 (LCG starts 0x12345678, no
+  // prior consumption in this init — the exact permutation is pinned
+  // by the runtime test) ----
+  four[0] = 1; four[1] = 2; four[2] = 3; four[3] = 4;
+  ashuffle(four, 4);
+  g_shuf = four[0] * 1000 + four[1] * 100 + four[2] * 10 + four[3];
+  g_shsum = four[0] + four[1] + four[2] + four[3];
+  g_shss = four[0] * four[0] + four[1] * four[1] + four[2] * four[2] + four[3] * four[3];
+
+  // ---- u32 ARRAYS: raw 32-bit cells ----
+  raw[3] = 4242;
+  g_raw = raw[3];
+
+  // ---- the collide stage ----
+  spawn Rock { x: 16.0, y: 8.0 };
+  spawn Bullet { x: 8.0, y: 8.0 };
+
+  goto(#play);
+}
+
+// the test drives g_phase: 0 = touching the rock, 1 = far away
+fn update(b: Bullet) {
+  if (g_phase == 0) { b.x = 8.0; } else { b.x = 100.0; }
+  b.y = 8.0;
+}
+
+fn update(e: Rock) { }
+
+fn draw() {
+  draw_text(#lbl, 200.0, 240.0, 0x88CCFFFF);
+}

@@ -1,0 +1,53 @@
+// runtime/src/test_spatial_mut.lila — the v26.4 documented divergence
+// class, PINNED. spatial.zig's header documents that grid geometry is
+// observable ONLY when a mid-scan enter handler mutates partner positions
+// (the candidate stream narrows) — and that partner-type entities spawned
+// by an enter handler are invisible to the same scan. Every cart in the
+// anchor corpus mutates nothing mid-scan, so those semantics had NO
+// regression net. This cart is the net: 4 As in a row, 3 Bs bridging
+// adjacent As, and an enter handler that teleports the partner far away
+// AND spawns a fresh partner-type entity mid-scan. The exact enter/spawn
+// counts depend on (a) the 6px exact-cell window (a pow2 8px cell would
+// surface a different stale-candidate set), (b) live distance reads over
+// the stale grid, (c) mid-scan spawn invisibility. A future broadphase
+// change that alters any of the three moves these counts or the state
+// hash, and test_spatial fails.
+//
+// Regenerate the committed .libyte with:
+//   ../compiler/target/release/lilac build src/test_spatial_mut.lila \
+//       -o src/test_spatial_mut.libyte
+
+game { title: "SPATIAL-MUT"  width: 512  height: 512  wrap: false  capacity { entities: 64 } }
+
+global { enters: u16 = 0  spawns: u16 = 0 }
+
+entity A { x: fixed  y: fixed }
+
+entity B { x: fixed  y: fixed }
+
+// A_i at x = 100,108,116,124 (8px apart); B_j at x = 104,112,120 — each
+// B is 4px from two adjacent As, so without mutation five A-B enters
+// would fire on frame 0. With the teleport, the FIRST A to see a B
+// claims it: the stale grid still enumerates it for later As, but the
+// live distance read says far. The spawn lands at (121,100): 3px from
+// A_3 and 5px from A_2 — if a future scan saw mid-scan spawns, A_3's
+// frame-0 enter count changes (the pin).
+fn on_enter(a: A, b: B) {
+  enters = enters + 1;
+  b.x = 400.0;
+  b.y = 400.0;
+  spawn B { x: 121.0, y: 100.0 };
+  spawns = spawns + 1;
+}
+
+fn init() {
+  spawn A { x: 100.0, y: 100.0 };
+  spawn A { x: 108.0, y: 100.0 };
+  spawn A { x: 116.0, y: 100.0 };
+  spawn A { x: 124.0, y: 100.0 };
+  spawn B { x: 104.0, y: 100.0 };
+  spawn B { x: 112.0, y: 100.0 };
+  spawn B { x: 120.0, y: 100.0 };
+}
+
+collide A vs B (6) enter { on_enter }

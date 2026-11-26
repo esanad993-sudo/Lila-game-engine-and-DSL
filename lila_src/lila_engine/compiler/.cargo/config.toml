@@ -1,0 +1,8 @@
+# Offline build: crates.io replaced by the committed vendor directory
+# (populated from the local registry cache — sandbox has no network path
+# to crates.io for cargo; Zig/rustup downloads go direct).
+[source.crates-io]
+replace-with = "vendor"
+
+[source.vendor]
+directory = "vendor"

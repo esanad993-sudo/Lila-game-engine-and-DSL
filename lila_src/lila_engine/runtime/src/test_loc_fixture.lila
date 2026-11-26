@@ -1,0 +1,25 @@
+game { title: "LOC"  width: 128  height: 128 }
+text {
+  #score: "SCORE",
+  #over: "GAME OVER",
+  #tip: "TIP",
+  #score@1: "PUNKTE",
+  #over@1: "ENDE",
+  #score@2: "POINTS",
+  #tip@3: "TIPP",
+}
+entity W { x: fixed = 8.0 }
+global { drawn: u16 = 0 }
+fn init() { spawn W; }
+fn update(w: W) {
+  w.x += 0.5;
+  drawn += 1;
+}
+fn draw(w: W) {
+  // BOTH declared texts draw every frame — the stream (and the state
+  // hash through it) is the locale observable. #tip NEVER draws: locale 3
+  // overrides only #tip, so its chain must equal locale 0's — the
+  // fallback law pinned by hash equality.
+  draw_text(#score, 8.0, 8.0, 0xFFFFFFFF);
+  draw_text(#over, 8.0, 24.0, 0xFF8080FF);
+}

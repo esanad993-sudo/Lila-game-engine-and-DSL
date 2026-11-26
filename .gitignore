@@ -1,2 +1,24 @@
-skills/
-node_modules/
+# LILA engine repo — source, fixtures, docs, vendored deps, generated code.
+# Build caches, toolchains and binary artifacts stay OUT (rebuild with
+# scripts/build_engine.sh; the compiler is offline-buildable via vendor/).
+
+# sandbox-local toolchain + caches
+.toolchains/
+tool-results/
+zig.log
+
+# downloaded snapshot zips (sandbox-local)
+download/
+
+# cargo build cache (offline builds use vendor/ + Cargo.lock)
+compiler/target/
+
+# build outputs (PNG frames, .libyte staging, generated renderers' out dirs)
+lila_src/lila_engine/build/
+lila_src/lila_engine/bench/
+
+# runtime binaries rebuilt by build_engine.sh
+lila_src/lila_engine/runtime/*.so
+lila_src/lila_engine/runtime/runner*
+lila_src/lila_engine/runtime/bench_*
+lila_src/lila_engine/game.wav

@@ -1,0 +1,161 @@
+// runtime/src/test_v21_fixture.lila — the v21 ENGINE FUNDAMENTALS fixture.
+//
+// Exercises every v21 feature in one deterministic game:
+//   MATHF builtins, DICTS, PSORT, frame(), RAY (DDA), ASTAR, draw_numz,
+//   collide (compiled pair scan), every-timers, body dynamics, LEVEL grids.
+//
+// Regenerate the committed .libyte with:
+//   ../compiler/target/release/lilac build src/test_v21_fixture.lila \
+//       -o src/test_v21_fixture.libyte
+
+game { title: "V21 FIXTURE"  width: 256  height: 256  wrap: false
+       capacity { entities: 64 } }
+
+key { #fire }
+
+text { #lbl: "V21" }
+
+scene { #play: scene_noop }
+
+global {
+  // mathf observable outputs (raw Q24.8 for fixed fields)
+  g_floor: fixed = 0    g_ceil: fixed = 0     g_round: fixed = 0
+  g_sign: fixed = 0     g_smooth: fixed = 0  g_moveto: fixed = 0
+  g_repeat: fixed = 0   g_ping: fixed = 0    g_damp: fixed = 0
+  g_dang: s16 = 0       g_lang: u16 = 0
+  // dict outputs
+  g_mget: u16 = 0       g_mlen: u16 = 0
+  // frame counter readback
+  g_frame: u16 = 0
+  // psort: the x of the FIRST row after sorting by score
+  g_sorted: fixed = 0
+  // collide: score increments once (handler kills the bullet)
+  g_score: u16 = 0
+  // ray outputs
+  g_ray: fixed = 0      g_rayx: u8 = 0       g_rayy: u8 = 0
+  // astar outputs
+  g_astar: u8 = 0       g_ax: u8 = 0         g_ay: u8 = 0
+  // timers
+  g_tick: u8 = 0
+  // body: the ball's y, sampled by the update
+  g_bounce_y: fixed = 0
+  // level: how many cells the legend placed
+  g_level_cells: u8 = 0
+  // the tile grid (8x8) + the astar path buffer
+  arr u8[64] grid
+  arr u8[64] path
+}
+
+// v21 DICT: u32 -> u32 table (power-of-two capacity)
+dict Kills (64)
+
+// v21 POOL: sortable trail rows
+pool Trail (16) { x: fixed  score: fixed  life: u8 = 30 }
+
+// v21 BODY: a falling, bouncing ball (gravity + restitution)
+entity Ball {
+  x: fixed  y: fixed  vx: fixed  vy: fixed
+  body { gravity: 0.15  bounce: 0.5 }
+}
+
+entity Bullet { x: fixed  y: fixed }
+entity Rock { x: fixed  y: fixed }
+
+// v21 COLLIDE: the pair scan compiles into update()
+collide Bullet vs Rock (12) { hit_br }
+
+level #arena {
+  grid [ "..X.....",
+         "........",
+         "....X...",
+         "........",
+         "..X.....",
+         "........",
+         "........",
+         "........" ]
+  legend { X: place_rock }
+}
+
+fn hit_br(b: Bullet, r: Rock) {
+  g_score += 1;
+  kill b;
+}
+
+// v21 TIMERS: fires once every 32 frames (frame % 32 == 0)
+fn tick_ambient() every 32 {
+  g_tick += 1;
+}
+
+fn place_rock(c: u8, r: u8) {
+  g_level_cells += 1;
+  spawn Rock { x: int(c) * 32.0 + 16.0, y: int(r) * 32.0 + 200.0 };
+}
+
+fn scene_noop() { }
+
+fn init() {
+  // ---- MATHF ----
+  g_floor = floor(2.75);
+  g_ceil = ceil(2.25);
+  g_round = round(2.5);
+  g_sign = sign(-4.0);
+  g_smooth = smoothstep(0.0, 10.0, 5.0);
+  g_moveto = move_to(0.0, 10.0, 3.0);
+  g_repeat = repeat(-1.0, 4.0);
+  g_ping = pingpong(5.0, 4.0);
+  g_damp = damp(0.0, 100.0, 12.0);
+  g_dang = delta_ang(2040, 20);
+  g_lang = lerp_ang(4080, 20, 0.5);
+
+  // ---- DICTS ----
+  mput(Kills, 7, 70);
+  mput(Kills, 8, 80);
+  mput(Kills, 7, 71);
+  mdel(Kills, 8);
+  g_mget = mget(Kills, 7);
+  g_mlen = mlen(Kills);
+
+  // ---- FRAME ----
+  g_frame = frame();
+
+  // ---- POOL + PSORT ----
+  push Trail { x: 1.0, score: 30.0 };
+  push Trail { x: 2.0, score: 10.0 };
+  push Trail { x: 3.0, score: 20.0 };
+  psort(Trail, score);
+  for (t: Trail) { g_sorted = t.x; break; }
+
+  // ---- COLLIDE setup: bullet next to a rock (dist 8 < 12) ----
+  spawn Rock { x: 16.0, y: 8.0 };
+  spawn Bullet { x: 8.0, y: 8.0 };
+
+  // ---- RAY grid: walls in column 6, rows 0..6 (row 7 open for A*) ----
+  let i = 0;
+  while (i < 7) { grid[i * 8 + 6] = 1; i += 1; }
+  g_ray = ray(grid, 8, 8, 4.0, 4.0, 1024, 256.0);
+  g_rayx = rayx();
+  g_rayy = rayy();
+
+  // ---- ASTAR: route (1,1) -> (7,1) around the wall via row 7 ----
+  g_astar = astar(grid, 8, 8, path, 1, 1, 7, 1);
+  g_ax = path[0];
+  g_ay = path[1];
+
+  // ---- BODY ----
+  spawn Ball { x: 128.0, y: 32.0, vx: 0.0, vy: 0.0 };
+
+  goto(#play);
+}
+
+// the body pass splices gravity/drag + bounce around this body
+fn update(b: Ball) {
+  g_bounce_y = b.y;
+}
+
+fn update(e: Bullet) { }
+fn update(e: Rock) { }
+
+fn draw() {
+  draw_numz(g_score, 4, 8.0, 8.0, 0xFFFFFFFF);
+  draw_text(#lbl, 200.0, 240.0, 0x88CCFFFF);
+}

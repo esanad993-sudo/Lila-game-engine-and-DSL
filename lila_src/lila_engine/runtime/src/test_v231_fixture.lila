@@ -1,0 +1,58 @@
+// v23.1 fixture: f64 arithmetic + entity f64 fields + vec4u8 + try/catch.
+// test_v231.zig executes this cartridge and asserts EXACT results.
+//
+// tf map (entity fields first, then globals — the compiler's registry
+// order): tf0 Cell.acc:f64  tf1 Cell.tag:fixed  tf2 acc:f64  tf3 flag
+// tf4 ic  tf5 sv:vec4u8  tf6 c1  tf7 r  tf8 e  tf9 gcell  tf10 g64:f64
+game { width: 64  height: 64  capacity { entities: 16 } }
+
+global {
+  acc: f64        // f64 global accumulation
+  flag: fixed     // f64 -> fixed conversion result
+  ic: fixed       // f64 -> int -> fixed chain
+  sv: vec4u8      // packed lanes
+  c1: fixed       // lane extraction result
+  r: fixed        // try/catch: last completed risky() result
+  e: fixed        // try/catch: caught error code
+  gcell: fixed    // entity f64 field read back through fixed()
+  g64: f64        // f64 global mutated in update
+}
+
+entity Cell {
+  acc: f64
+  tag: fixed
+}
+
+fn risky(x: fixed) {
+  if x > 10.0 { throw 42; }
+  return x + 1.0;
+}
+
+fn init() {
+  g64 = 0.0d;
+  acc = f64(3) * 2.5d;         // 7.5
+  acc += 0.5d;                 // 8.0
+  flag = fixed(acc);           // 2048 (8.0 in Q24.8)
+  ic = int(f64(1000) / 8.0d);  // 125
+  spawn Cell { acc: 2.5d, tag: 7 };
+  let v = v4u(10, 20, 30, 40);
+  let w = v4u(1, 2, 3, 4);
+  sv = v4uadd(v, w);           // 11,22,33,44
+  sv += v4u(1, 1, 1, 1);       // 12,23,34,45
+  c1 = v4ux(sv) * 100 + v4uy(sv) * 10 + v4uz(sv); // 1234
+  r = 0.0; e = 0.0;
+  try {
+    r = risky(5.0);            // 6.0
+    r = risky(99.0);           // throws 42 mid-way
+    r = r + 1000.0;            // never runs
+  } catch (err) {
+    e = err;                   // 42
+  }
+}
+
+fn update(c: Cell) {
+  g64 = g64 + 0.25d;
+  gcell = fixed(c.acc);        // 2.5 -> 640 (proves the spawn + field load path)
+}
+
+fn draw() { }

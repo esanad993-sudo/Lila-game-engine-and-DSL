@@ -1,0 +1,54 @@
+game { title: "I64 FIXTURE"  width: 64  height: 64 }
+global {
+  a: i64
+  b: u64
+  d: i64
+  m: i64
+  sh: i64
+  c1: i64
+  c2: i64
+  c3: u64
+  f1: f64
+  f2: f64
+  f3: f64
+  f4: f64
+  w1: i64
+  w2: i64
+  w3: i64
+}
+
+// v54: i64/u64 POOL fields (schema tags 8/9 — two cell planes each)
+pool Shard (8) { t: fixed = 0  k: i64  n: u64  c: u8 = 3 }
+
+fn init() {
+  push Shard { t: 1, k: -5i64, n: 18446744073709551000u64 };
+  push Shard { n: 1u64, k: 7i64, t: 2, c: 5 };
+  push Shard { k: -100i64, n: 42u64 };
+  // arithmetic + the wrap
+  a = 4000000000i64 * 4000000000i64;          // 1.6e19 wraps: -2446744073709551616
+  // the div/mod contracts
+  d = 100i64 / 0i64;                           // -> 0
+  d += (-9223372036854775807i64 - 1i64) / -1i64;  // MIN/-1 -> MIN; d = MIN
+  m = (-9223372036854775807i64 - 1i64) % -1i64;   // -> 0
+  m += 17i64 % 5i64;                           // -> 2
+  // shifts with & 63 masking
+  sh = (1i64 << 5i64) + (1i64 << 69i64);       // 32 + (1<<5) = 64
+  sh += (-256i64) >> 4i64;                     // arithmetic: -16 -> 48
+  sh += 64i64 % 7i64;                          // 1 -> 49
+  // compares: signed vs unsigned on the same bits
+  c1 = (-1i64 < 0i64) ? 1i64 : 0i64;           // signed: 1
+  c2 = (18446744073709551615u64 < 1u64) ? 1i64 : 0i64;  // unsigned: 0
+  c3 = (18446744073709551615u64 > 1u64) ? 1u64 : 0u64;  // unsigned: 1
+  // the conversion lattice
+  f1 = f64(9007199254740993i64);               // 2^53+1 -> RNE -> 2^53
+  f2 = f64(-4503599627370497i64);              // -(2^52+1) -> exact (small)
+  f3 = f64(18446744073709551615u64);           // u64 max -> 18446744073709551616.0
+  w1 = i64(f64(123456789.75d));                // trunc toward zero -> 123456789
+  w2 = i64(f64(-123456789.75d));               // -> -123456789
+  w3 = i64(f64(1e30d));                        // saturate -> MAX
+  b = u64(f64(-1e30d));                        // negative -> saturate 0
+  f4 = 0.0d / 0.0d;                            // NaN
+  w1 += i64(f4);                               // NaN -> 0
+  // the retag: i64 <-> u64 bit-exact
+  b += u64(i64(-2i64));                        // u64(-2) + ... : 0 - 2 wraps to MAX-1
+}
